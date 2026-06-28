@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Computer Hardware Challenge</title>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            --primary: #004aad;
+            --secondary: #00bfff;
+            --white: #ffffff;
+            --gray-light: #f8f9fa;
+            --gray-dark: #343a40;
+            --danger: #ef4444;
+            --success: #10b981;
+            --warning: #f59e0b;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Kanit', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: #333;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #webcam {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror camera */
+            z-index: -10;
+            background: #000;
+        }
+
+        #overlay-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(15, 23, 42, 0.85);
+            z-index: -5;
+            transition: opacity 0.3s;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .screen.active {
+            display: flex;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        #screen-game {
+            z-index: 5;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.98);
+            padding: 30px 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,74,173,0.3);
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            border-top: 6px solid var(--primary);
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        h1, h2, h3 { color: var(--primary); margin-top: 0; }
+        
+        .text-primary { color: var(--primary) !important; }
+        .text-warning { color: var(--warning) !important; }
+        .text-success { color: var(--success) !important; }
+        .text-danger { color: var(--danger) !important; }
+        .text-muted { color: #6c757d !important; }
+        .fw-bold { font-weight: 600 !important; }
+        .mb-2 { margin-bottom: 0.5rem; }
+        .mb-3 { margin-bottom: 1rem; }
+        .mb-4 { margin-bottom: 1.5rem; }
+        .mt-3 { margin-top: 1rem; }
+
+        .btn {
+            border: none;
+            padding: 12px 35px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-family: 'Kanit', sans-serif;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 191, 255, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e2e8f0;
+            color: var(--gray-dark);
+        }
+        
+        .btn-secondary:hover {
+            background: #cbd5e1;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .stat-box {
+            background: var(--gray-light);
+            padding: 15px 10px;
+            border-radius: 15px;
+            border: 1px solid #e5e7eb;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .stat-box i { font-size: 1.5rem; margin-bottom: 5px; }
+        .stat-box div { font-size: 1.5rem; font-weight: bold; line-height: 1; }
+        .stat-box small { color: var(--text-muted); font-size: 0.8rem; margin-top: 5px; }
+
+        /* Game HUD */
+        .hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            z-index: 20;
+        }
+
+        .hud-item {
+            background: rgba(255,255,255,0.95);
+            color: var(--primary);
+            padding: 8px 20px;
+            border-radius: 30px;
+            font-weight: 600;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            border: 2px solid var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hud-controls {
+            position: absolute;
+            right: 0;
+            top: 0;
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            background: rgba(255,255,255,0.95);
+            border: 2px solid var(--primary);
+            color: var(--primary);
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .icon-btn:hover {
+            transform: scale(1.1);
+        }
+
+        /* Game Objects */
+        #game-objects {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden;
+            pointer-events: none; /* Let objects themselves handle pointer */
+        }
+
+        .game-object {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.95);
+            border: 3px solid #cbd5e1;
+            border-radius: 15px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            padding: 5px;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s, border-color 0.2s;
+            cursor: pointer;
+            text-align: center;
+            pointer-events: auto;
+        }
+
+        .game-object.hovering {
+            transform: scale(1.15);
+            border-color: var(--secondary);
+            box-shadow: 0 0 25px var(--secondary);
+        }
+
+        .game-object i { color: var(--gray-dark); transition: transform 0.2s; }
+        .game-object.hovering i { transform: translateY(-3px); color: var(--primary); }
+
+        .name-th { font-weight: 600; color: var(--primary); margin-top: 5px; line-height: 1.1; }
+        .name-en { color: var(--gray-dark); font-size: 0.8rem; }
+
+        .size-large { width: 130px; height: 150px; }
+        .size-large i { font-size: 3.5rem; }
+        .size-large .name-th { font-size: 0.95rem; }
+        
+        .size-medium { width: 110px; height: 130px; }
+        .size-medium i { font-size: 2.8rem; }
+        .size-medium .name-th { font-size: 0.85rem; }
+        
+        .size-small { width: 95px; height: 115px; }
+        .size-small i { font-size: 2.2rem; }
+        .size-small .name-th { font-size: 0.75rem; }
+        .size-small .name-en { font-size: 0.7rem; }
+
+        /* Finger Cursor */
+        #finger-cursor {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background-color: #ffeb3b;
+            border: 4px solid var(--secondary);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 1000;
+            box-shadow: 0 0 15px rgba(0,191,255,0.8);
+            transition: border-width 0.1s, border-color 0.1s;
+        }
+
+        /* Overlays & Popups */
+        .overlay-text {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 8rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 5px 20px rgba(0,0,0,0.8);
+            z-index: 100;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(3px);
+        }
+
+        .popup {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            background: rgba(255,255,255,0.98);
+            color: #333;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 80;
+            border-top: 6px solid var(--success);
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .popup.active {
+            transform: translate(-50%, -50%) scale(1);
+            opacity: 1;
+        }
+
+        .popup-icon { font-size: 4.5rem; color: var(--success); margin-bottom: 15px; }
+        .popup-title { font-size: 1.5rem; font-weight: bold; color: var(--primary); }
+        .popup-desc { font-size: 1.1rem; margin-top: 10px; color: var(--gray-dark); }
+
+        /* Effects */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            10%, 30%, 50%, 70%, 90% { transform: translate(-5px, -5px) rotate(-2deg); }
+            20%, 40%, 60%, 80% { transform: translate(5px, 5px) rotate(2deg); }
+        }
+        .shake { animation: shake 0.5s; }
+
+        .particle {
+            position: absolute;
+            font-size: 2rem;
+            color: #fbbf24;
+            pointer-events: none;
+            animation: fly 0.8s forwards ease-out;
+            z-index: 90;
+            text-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+        }
+
+        @keyframes fly {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.5) rotate(180deg); opacity: 0; }
+        }
+
+        /* Victory / GameOver Grades */
+        .grade-S { color: #f59e0b; text-shadow: 0 0 15px rgba(245, 158, 11, 0.5); font-size: 4rem; margin: 0; line-height: 1; }
+        .grade-A { color: #10b981; font-size: 4rem; margin: 0; line-height: 1; }
+        .grade-B { color: #3b82f6; font-size: 4rem; margin: 0; line-height: 1; }
+        .grade-C { color: #6c757d; font-size: 4rem; margin: 0; line-height: 1; }
+
+        .summary-box {
+            max-height: 220px;
+            overflow-y: auto;
+            text-align: left;
+            padding: 15px;
+            background: var(--gray-light);
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 20px;
+        }
+
+        .hw-item-small {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: white;
+            padding: 10px;
+            border-radius: 10px;
+            border-left: 5px solid var(--success);
+            margin-bottom: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        .hw-item-small:last-child { margin-bottom: 0; }
+
+        /* Background Image for Start Screen */
+        .ar-bg {
+            background: url('bg.jpg') center/cover no-repeat;
+            overflow: hidden;
+        }
+        
+        .start-logo {
+            width: 160px;
+            height: auto;
+            margin-bottom: 1rem;
+            filter: drop-shadow(0 0 15px rgba(0,191,255,0.6));
+            border-radius: 50%;
+        }
+
+        .wrong-item-box {
+            background: #fef2f2;
+            border: 2px solid var(--danger);
+            border-radius: 15px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        /* Mobile Responsive Adjustments */
+        @media (max-width: 768px) {
+            .card {
+                padding: 20px 15px;
+                width: 95%;
+            }
+            h1 { font-size: 1.5rem; }
+            h2 { font-size: 1.25rem; }
+            h3 { font-size: 1rem; }
+            p { font-size: 0.9rem; margin-bottom: 1rem; }
+            .start-logo { width: 110px; }
+            .btn { padding: 10px 20px; font-size: 1rem; }
+            .hud { top: 10px; left: 10px; right: 10px; gap: 5px; justify-content: flex-start; }
+            .hud-item { padding: 5px 10px; font-size: 0.8rem; border-width: 1px; }
+            .game-obj { width: 70px; height: 70px; }
+            .game-obj i { font-size: 1.8rem; }
+            .stats-grid { grid-template-columns: 1fr; gap: 10px; margin: 15px 0; }
+            .stat-box { padding: 10px 15px; flex-direction: row; justify-content: flex-start; align-items: center; }
+            .stat-box i { margin-bottom: 0; margin-right: 15px; font-size: 1.2rem; }
+            .stat-box small { margin-top: 0; margin-left: auto; }
+            .knowledge-dict { flex-direction: column; gap: 10px; }
+            .dict-col { max-height: 250px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Camera Background -->
+    <video id="webcam" autoplay playsinline></video>
+    <div id="overlay-bg"></div>
+
+    <!-- Screen: Start -->
+    <div id="screen-start" class="screen active ar-bg">
+        <div class="card" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.5);">
+            <img src="logo.png" alt="Logo" class="start-logo">
+            <h1>เกมแยกอุปกรณ์คอมพิวเตอร์</h1>
+            <h3 class="text-secondary mb-3">Computer Hardware Challenge</h3>
+            <p class="mb-4">ใช้ปลายนิ้วชี้ของคุณแตะเฉพาะ <strong>อุปกรณ์คอมพิวเตอร์ (Hardware)</strong> ให้ครบภายในเวลาที่กำหนด<br>
+            <span class="text-danger fw-bold">หากแตะสิ่งที่ไม่ใช่ Hardware เกมจะจบทันที!</span></p>
+            <button class="btn btn-primary" onclick="initApp()">
+                <i class="fa-solid fa-play"></i> เริ่มเล่นเลย
+            </button>
+        </div>
+    </div>
+
+    <!-- Screen: Loading -->
+    <div id="screen-loading" class="screen">
+        <div class="card">
+            <i class="fa-solid fa-spinner fa-spin fa-4x text-primary mb-3"></i>
+            <h2>กำลังเตรียมกล้องและ AI...</h2>
+            <p class="text-muted">กรุณารอสักครู่ (อาจใช้เวลา 5-10 วินาทีในครั้งแรก)</p>
+        </div>
+    </div>
+
+    <!-- Screen: Level Intro -->
+    <div id="screen-level-intro" class="screen">
+        <div class="card">
+            <h2 class="text-primary mb-2">ด่านที่ <span id="intro-level-text">1</span></h2>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <i class="fa-solid fa-stopwatch text-warning"></i>
+                    <div id="intro-time-text">25</div>
+                    <small>วินาที</small>
+                </div>
+                <div class="stat-box">
+                    <i class="fa-solid fa-microchip text-success"></i>
+                    <div id="intro-hw-text">6</div>
+                    <small>เป้าหมาย</small>
+                </div>
+                <div class="stat-box">
+                    <i class="fa-solid fa-bug text-danger"></i>
+                    <div id="intro-sw-text">4</div>
+                    <small>สิ่งหลอก</small>
+                </div>
+            </div>
+            <button class="btn btn-primary mt-2" onclick="startLevel()">
+                <i class="fa-solid fa-forward-step"></i> เริ่มด่าน
+            </button>
+        </div>
+    </div>
+
+    <!-- Screen: Game -->
+    <div id="screen-game" class="screen">
+        <div class="hud">
+            <div class="hud-item"><i class="fa-solid fa-layer-group"></i> ด่าน: <span id="hud-level">1</span></div>
+            <div class="hud-item"><i class="fa-solid fa-star text-warning"></i> คะแนน: <span id="hud-score">0</span></div>
+            <div class="hud-item"><i class="fa-solid fa-stopwatch text-danger"></i> เวลา: <span id="hud-time">25</span>s</div>
+            <div class="hud-item"><i class="fa-solid fa-crosshairs text-success"></i> เป้าหมาย: <span id="hud-left">6</span></div>
+            <div class="hud-controls">
+                <button class="icon-btn" onclick="togglePause()"><i id="pause-icon" class="fa-solid fa-pause"></i></button>
+                <button class="icon-btn" onclick="toggleMute()"><i id="mute-icon" class="fa-solid fa-volume-high"></i></button>
+            </div>
+        </div>
+        
+        <div id="game-objects"></div>
+        <div id="finger-cursor" style="display:none;"></div>
+        
+        <div id="countdown-overlay" class="overlay-text" style="display:none;">3</div>
+        <div id="pause-overlay" class="overlay-text" style="display:none; z-index:90;">พักเกม</div>
+        
+        <div id="info-popup" class="popup">
+            <i id="popup-icon" class="popup-icon fa-solid fa-microchip"></i>
+            <div id="popup-title" class="popup-title">CPU (หน่วยประมวลผลกลาง)</div>
+            <div id="popup-desc" class="popup-desc">สมองของคอมพิวเตอร์ ทำหน้าที่ประมวลผลคำสั่ง</div>
+        </div>
+    </div>
+
+    <!-- Screen: Level Complete -->
+    <div id="screen-level-complete" class="screen">
+        <div class="card">
+            <i class="fa-solid fa-check-circle fa-5x text-success mb-3"></i>
+            <h2>ผ่านด่าน!</h2>
+            <div class="stats-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="stat-box">
+                    <i class="fa-solid fa-star text-warning"></i>
+                    <div id="complete-score">6</div>
+                    <small>คะแนนปัจจุบัน</small>
+                </div>
+                <div class="stat-box">
+                    <i class="fa-solid fa-stopwatch text-primary"></i>
+                    <div id="complete-time">10</div>
+                    <small>เวลาที่เหลือ (วิ)</small>
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="nextLevel()">
+                ไปด่านถัดไป <i class="fa-solid fa-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Screen: Game Over -->
+    <div id="screen-game-over" class="screen">
+        <div class="card">
+            <h1 class="text-danger mb-2" id="go-reason">❌ Game Over</h1>
+            
+            <div id="go-summary"></div>
+            
+            <p class="mb-2">ไปถึงด่านที่: <strong class="text-primary" id="go-level">1</strong></p>
+            <p class="mb-2">คะแนนรวม: <strong class="text-warning" id="go-score">5</strong></p>
+            <p class="mb-4">เวลาที่ใช้เล่น: <strong id="go-time">12</strong> วินาที</p>
+            
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="resetGame()"><i class="fa-solid fa-rotate-right"></i> เล่นใหม่</button>
+                <button class="btn btn-secondary" onclick="returnToHome()"><i class="fa-solid fa-house"></i> หน้าแรก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen: Victory -->
+    <div id="screen-victory" class="screen">
+        <div class="card">
+            <i class="fa-solid fa-trophy fa-5x text-warning mb-3"></i>
+            <h2>🎉 ยินดีด้วย!</h2>
+            <p class="mb-3 text-muted">คุณผ่านครบทุกด่านแล้ว สุดยอดมาก!</p>
+            
+            <div class="stats-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+                <div class="stat-box">
+                    <i class="fa-solid fa-star text-warning"></i>
+                    <div id="vic-score">24</div>
+                    <small>คะแนนรวม</small>
+                </div>
+                <div class="stat-box">
+                    <i class="fa-solid fa-stopwatch text-primary"></i>
+                    <div id="vic-time">45</div>
+                    <small>เวลาที่ใช้</small>
+                </div>
+                <div class="stat-box">
+                    <i class="fa-solid fa-award text-success"></i>
+                    <div id="vic-grade" class="grade-S">S</div>
+                    <small>ระดับผลการเล่น</small>
+                </div>
+            </div>
+            
+            <div id="vic-summary" class="summary-box"></div>
+            
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="resetGame()"><i class="fa-solid fa-rotate-right"></i> เล่นอีกครั้ง</button>
+                <button class="btn btn-secondary" onclick="returnToHome()"><i class="fa-solid fa-house"></i> หน้าแรก</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA DEFINITIONS ---
+        const hardwareList = [
+            { type: 'hw', id: 'ram', nameTh: 'หน่วยความจำหลัก', nameEn: 'RAM', icon: 'fa-memory', desc: 'เก็บข้อมูลชั่วคราวขณะที่คอมพิวเตอร์ทำงาน' },
+            { type: 'hw', id: 'cpu', nameTh: 'หน่วยประมวลผลกลาง', nameEn: 'CPU', icon: 'fa-microchip', desc: 'สมองของคอมพิวเตอร์ ทำหน้าที่ประมวลผลคำสั่ง' },
+            { type: 'hw', id: 'keyboard', nameTh: 'แป้นพิมพ์', nameEn: 'Keyboard', icon: 'fa-keyboard', desc: 'อุปกรณ์รับข้อมูลเข้าด้วยการพิมพ์' },
+            { type: 'hw', id: 'mouse', nameTh: 'เมาส์', nameEn: 'Mouse', icon: 'fa-computer-mouse', desc: 'อุปกรณ์รับข้อมูลเข้าด้วยการชี้และคลิก' },
+            { type: 'hw', id: 'monitor', nameTh: 'จอภาพ', nameEn: 'Monitor', icon: 'fa-desktop', desc: 'อุปกรณ์แสดงผลข้อมูลเป็นภาพ' },
+            { type: 'hw', id: 'hdd', nameTh: 'ฮาร์ดดิสก์', nameEn: 'Hard Disk', icon: 'fa-hard-drive', desc: 'เก็บข้อมูลถาวรด้วยแผ่นแม่เหล็ก' },
+            { type: 'hw', id: 'ssd', nameTh: 'เอสเอสดี', nameEn: 'SSD', icon: 'fa-server', desc: 'เก็บข้อมูลถาวรด้วยชิปหน่วยความจำ ทำงานเร็ว' },
+            { type: 'hw', id: 'psu', nameTh: 'แหล่งจ่ายไฟ', nameEn: 'Power Supply', icon: 'fa-plug', desc: 'แปลงกระแสไฟฟ้าและจ่ายให้ชิ้นส่วนต่างๆ' },
+            { type: 'hw', id: 'mainboard', nameTh: 'เมนบอร์ด', nameEn: 'Mainboard', icon: 'fa-chess-board', desc: 'ศูนย์กลางการเชื่อมต่ออุปกรณ์ทั้งหมด' },
+            { type: 'hw', id: 'gpu', nameTh: 'การ์ดจอ', nameEn: 'GPU', icon: 'fa-vr-cardboard', desc: 'ประมวลผลและสร้างภาพเพื่อแสดงผล' },
+            { type: 'hw', id: 'fan', nameTh: 'พัดลมระบายความร้อน', nameEn: 'Cooling Fan', icon: 'fa-fan', desc: 'ระบายความร้อนให้อุปกรณ์คอมพิวเตอร์' },
+            { type: 'hw', id: 'printer', nameTh: 'เครื่องพิมพ์', nameEn: 'Printer', icon: 'fa-print', desc: 'แสดงผลข้อมูลออกมาทางกระดาษ' },
+            { type: 'hw', id: 'lan', nameTh: 'การ์ดแลน', nameEn: 'LAN Card', icon: 'fa-ethernet', desc: 'เชื่อมต่อคอมพิวเตอร์เข้ากับเครือข่าย' }
+        ];
+
+        const softwareList = [
+            { type: 'sw', id: 'word', nameTh: 'โปรแกรมพิมพ์งาน', nameEn: 'Microsoft Word', icon: 'fa-file-word', desc: 'ซอฟต์แวร์ประมวลผลคำ' },
+            { type: 'sw', id: 'chrome', nameTh: 'เว็บเบราว์เซอร์', nameEn: 'Google Chrome', icon: 'fa-chrome', desc: 'ซอฟต์แวร์สำหรับเปิดเว็บไซต์' },
+            { type: 'sw', id: 'windows', nameTh: 'ระบบปฏิบัติการ', nameEn: 'Windows', icon: 'fa-windows', desc: 'ซอฟต์แวร์ระบบปฏิบัติการ' },
+            { type: 'sw', id: 'virus', nameTh: 'ไวรัสคอมพิวเตอร์', nameEn: 'Virus', icon: 'fa-bug', desc: 'โปรแกรมมุ่งร้าย แฝงตัวสร้างความเสียหาย' },
+            { type: 'sw', id: 'photoshop', nameTh: 'โปรแกรมแต่งภาพ', nameEn: 'Photoshop', icon: 'fa-image', desc: 'ซอฟต์แวร์ตกแต่งและสร้างสรรค์รูปภาพ' },
+            { type: 'sw', id: 'excel', nameTh: 'ตารางคำนวณ', nameEn: 'Excel', icon: 'fa-file-excel', desc: 'ซอฟต์แวร์ตารางคำนวณข้อมูล' },
+            { type: 'sw', id: 'linux', nameTh: 'ระบบปฏิบัติการ', nameEn: 'Linux', icon: 'fa-linux', desc: 'ซอฟต์แวร์ระบบปฏิบัติการแบบโอเพ่นซอร์ส' },
+            { type: 'sw', id: 'pdf', nameTh: 'ไฟล์เอกสาร', nameEn: 'PDF', icon: 'fa-file-pdf', desc: 'รูปแบบไฟล์เอกสารอิเล็กทรอนิกส์' },
+            { type: 'sw', id: 'drive', nameTh: 'ที่เก็บข้อมูลออนไลน์', nameEn: 'Google Drive', icon: 'fa-google-drive', desc: 'บริการจัดเก็บข้อมูลบนคลาวด์' },
+            { type: 'sw', id: 'android', nameTh: 'ระบบปฏิบัติการมือถือ', nameEn: 'Android', icon: 'fa-android', desc: 'ซอฟต์แวร์ระบบปฏิบัติการสำหรับสมาร์ทโฟน' },
+            { type: 'sw', id: 'chatgpt', nameTh: 'ปัญญาประดิษฐ์', nameEn: 'ChatGPT', icon: 'fa-robot', desc: 'โปรแกรมแชทบอทปัญญาประดิษฐ์' },
+            { type: 'sw', id: 'folder', nameTh: 'โฟลเดอร์', nameEn: 'Folder', icon: 'fa-folder', desc: 'แฟ้มสำหรับจัดเก็บไฟล์ข้อมูล' }
+        ];
+
+        const levels = [
+            { level: 1, time: 25, hwCount: 6, swCount: 4, sizeClass: 'large' },
+            { level: 2, time: 22, hwCount: 8, swCount: 6, sizeClass: 'medium' },
+            { level: 3, time: 18, hwCount: 10, swCount: 8, sizeClass: 'small' }
+        ];
+
+        // --- STATE VARIABLES ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let cameraReady = false;
+        let currentFingerPos = null;
+        
+        let currentLevelIndex = 0;
+        let score = 0;
+        let totalTime = 0;
+        let timeLeft = 0;
+        let isPlaying = false;
+        let isPaused = false;
+        let soundEnabled = true;
+        
+        let objectsOnScreen = [];
+        let collectedItems = [];
+        let wrongItem = null;
+        let gameOverReason = '';
+        
+        let hoverObj = null;
+        let hoverTime = 0;
+        const HOVER_THRESHOLD = 500; // ms to trigger touch
+
+        // --- AUDIO SYSTEM ---
+        function playSound(type) {
+            if (!soundEnabled) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            switch(type) {
+                case 'start':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.3);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'countdown':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(600, now);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'correct':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(1400, now + 0.15);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                    break;
+                case 'wrong':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(80, now + 0.4);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                    break;
+                case 'level-up':
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(400, now);
+                    osc.frequency.setValueAtTime(600, now + 0.15);
+                    osc.frequency.setValueAtTime(800, now + 0.3);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                    break;
+                case 'win':
+                    osc.type = 'sine';
+                    [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'sine';
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.value = freq;
+                        g.gain.setValueAtTime(0.3, now + i*0.1);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + i*0.1 + 0.3);
+                        o.start(now + i*0.1);
+                        o.stop(now + i*0.1 + 0.3);
+                    });
+                    break;
+            }
+        }
+
+        // --- CORE LOGIC ---
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            
+            let overlayBg = document.getElementById('overlay-bg');
+            if (id === 'screen-game') {
+                overlayBg.style.opacity = '0';
+            } else {
+                overlayBg.style.opacity = '1';
+            }
+        }
+
+        async function initApp() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            playSound('start');
+            
+            if (cameraReady) {
+                showLevelIntro();
+                return;
+            }
+            
+            showScreen('screen-loading');
+            
+            try {
+                const hands = new Hands({locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                }});
+                
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+                
+                hands.onResults(onMediaPipeResults);
+                
+                const videoElement = document.getElementById('webcam');
+                const camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({image: videoElement});
+                    },
+                    width: 1280,
+                    height: 720
+                });
+                
+                await camera.start();
+            } catch (err) {
+                console.warn("Camera init failed:", err);
+                alert("ไม่สามารถเข้าถึงกล้องได้ คุณสามารถเล่นโดยใช้เมาส์หรือสัมผัสหน้าจอแทนได้");
+                cameraReady = true;
+                showLevelIntro();
+            }
+        }
+
+        function onMediaPipeResults(results) {
+            if (!cameraReady) {
+                cameraReady = true;
+                showLevelIntro();
+            }
+            
+            const fingerEl = document.getElementById('finger-cursor');
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const indexFingerTip = results.multiHandLandmarks[0][8];
+                
+                // Calculate position relative to object-fit: cover
+                const VIDEO_W = 1280;
+                const VIDEO_H = 720;
+                let videoAspect = VIDEO_W / VIDEO_H;
+                let windowAspect = window.innerWidth / window.innerHeight;
+                
+                let pixelX, pixelY;
+                let mirroredX = 1 - indexFingerTip.x;
+                
+                if (windowAspect > videoAspect) {
+                    let visualHeight = window.innerWidth / videoAspect;
+                    let yOffset = (visualHeight - window.innerHeight) / 2;
+                    pixelX = mirroredX * window.innerWidth;
+                    pixelY = (indexFingerTip.y * visualHeight) - yOffset;
+                } else {
+                    let visualWidth = window.innerHeight * videoAspect;
+                    let xOffset = (visualWidth - window.innerWidth) / 2;
+                    pixelX = (mirroredX * visualWidth) - xOffset;
+                    pixelY = indexFingerTip.y * window.innerHeight;
+                }
+                
+                currentFingerPos = { x: pixelX, y: pixelY };
+                
+                fingerEl.style.left = pixelX + 'px';
+                fingerEl.style.top = pixelY + 'px';
+                if (isPlaying && !isPaused) {
+                    fingerEl.style.display = 'block';
+                } else {
+                    fingerEl.style.display = 'none';
+                }
+            } else {
+                currentFingerPos = null;
+                fingerEl.style.display = 'none';
+            }
+        }
+
+        function showLevelIntro() {
+            let lvl = levels[currentLevelIndex];
+            document.getElementById('intro-level-text').innerText = lvl.level;
+            document.getElementById('intro-time-text').innerText = lvl.time;
+            document.getElementById('intro-hw-text').innerText = lvl.hwCount;
+            document.getElementById('intro-sw-text').innerText = lvl.swCount;
+            showScreen('screen-level-intro');
+        }
+
+        function startLevel() {
+            showScreen('screen-game');
+            generateLevel();
+            updateHUD();
+            
+            isPlaying = false;
+            isPaused = true;
+            hoverObj = null;
+            hoverTime = 0;
+            
+            let countdownEl = document.getElementById('countdown-overlay');
+            countdownEl.style.display = 'flex';
+            
+            let count = 3;
+            countdownEl.innerText = count;
+            playSound('countdown');
+            
+            let cid = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownEl.innerText = count;
+                    playSound('countdown');
+                } else if (count === 0) {
+                    countdownEl.innerText = 'เริ่ม!';
+                    playSound('start');
+                } else {
+                    clearInterval(cid);
+                    countdownEl.style.display = 'none';
+                    isPlaying = true;
+                    isPaused = false;
+                }
+            }, 1000);
+        }
+
+        function getValidPositionPercent(size, currentObjs) {
+            let vw = window.innerWidth || 1000;
+            let vh = window.innerHeight || 800;
+            let wPct = (size.w / vw) * 100;
+            let hPct = (size.h / vh) * 100;
+            
+            let padding = 2; // %
+            
+            for(let i=0; i<150; i++) {
+                let left = padding + Math.random() * (100 - wPct - padding*2);
+                let top = 15 + padding + Math.random() * (100 - 15 - hPct - padding*2); // avoid HUD
+                
+                let overlap = false;
+                for(let obj of currentObjs) {
+                    if (left < obj.pos.left + obj.pos.wPct &&
+                        left + wPct > obj.pos.left &&
+                        top < obj.pos.top + obj.pos.hPct &&
+                        top + hPct > obj.pos.top) {
+                        overlap = true;
+                        break;
+                    }
+                }
+                if(!overlap) return {left, top, wPct, hPct};
+            }
+            // Fallback
+            return {
+                left: padding + Math.random() * (100 - wPct - padding*2),
+                top: 15 + padding + Math.random() * (100 - 15 - hPct - padding*2),
+                wPct, hPct
+            };
+        }
+
+        function generateLevel() {
+            let lvl = levels[currentLevelIndex];
+            timeLeft = lvl.time;
+            
+            // Randomize selection
+            let selectedHW = [...hardwareList].sort(() => 0.5 - Math.random()).slice(0, lvl.hwCount);
+            let selectedSW = [...softwareList].sort(() => 0.5 - Math.random()).slice(0, lvl.swCount);
+            let allItems = [...selectedHW, ...selectedSW].sort(() => 0.5 - Math.random());
+            
+            let container = document.getElementById('game-objects');
+            container.innerHTML = '';
+            objectsOnScreen = [];
+            
+            let size = lvl.sizeClass === 'large' ? {w: 130, h: 150} :
+                       lvl.sizeClass === 'medium' ? {w: 110, h: 130} : {w: 95, h: 115};
+                       
+            allItems.forEach(item => {
+                let el = document.createElement('div');
+                el.className = `game-object size-${lvl.sizeClass}`;
+                el.innerHTML = `
+                    <i class="fa-solid ${item.icon}"></i>
+                    <div class="name-th">${item.nameTh}</div>
+                    <div class="name-en">${item.nameEn}</div>
+                `;
+                
+                container.appendChild(el);
+                
+                let pos = getValidPositionPercent(size, objectsOnScreen);
+                el.style.left = pos.left + '%';
+                el.style.top = pos.top + '%';
+                
+                let objRef = { item, element: el, pos, isRemoved: false };
+                objectsOnScreen.push(objRef);
+                
+                // Fallback click/touch
+                const touchHandler = (e) => {
+                    if(e) e.preventDefault();
+                    if(isPlaying && !isPaused && !objRef.isRemoved) {
+                        handleTouch(objRef);
+                    }
+                };
+                el.addEventListener('mousedown', touchHandler);
+                el.addEventListener('touchstart', touchHandler);
+            });
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-level').innerText = currentLevelIndex + 1;
+            document.getElementById('hud-score').innerText = score;
+            document.getElementById('hud-time').innerText = timeLeft;
+            
+            let remainingHW = objectsOnScreen.filter(o => o.item.type === 'hw' && !o.isRemoved).length;
+            document.getElementById('hud-left').innerText = remainingHW;
+        }
+
+        function handleTouch(objRef) {
+            if (objRef.isRemoved || isPaused || !isPlaying) return;
+            
+            let item = objRef.item;
+            
+            if (item.type === 'hw') {
+                playSound('correct');
+                showEffect(objRef.element);
+                
+                objRef.element.style.transform = 'scale(0)';
+                setTimeout(() => { if (objRef.element.parentNode) objRef.element.remove(); }, 250);
+                objRef.isRemoved = true;
+                
+                score++;
+                collectedItems.push(item);
+                updateHUD();
+                
+                showInfoPopup(item);
+            } else {
+                playSound('wrong');
+                wrongItem = item;
+                document.body.classList.add('shake');
+                setTimeout(() => document.body.classList.remove('shake'), 500);
+                triggerGameOver('wrong_item');
+            }
+        }
+
+        function showEffect(el) {
+            let rect = el.getBoundingClientRect();
+            let cx = rect.left + rect.width/2;
+            let cy = rect.top + rect.height/2;
+            
+            for(let i=0; i<6; i++) {
+                let p = document.createElement('i');
+                p.className = 'fa-solid fa-star particle';
+                p.style.left = cx + 'px';
+                p.style.top = cy + 'px';
+                
+                let angle = Math.random() * Math.PI * 2;
+                let dist = 60 + Math.random() * 60;
+                p.style.setProperty('--dx', (Math.cos(angle)*dist) + 'px');
+                p.style.setProperty('--dy', (Math.sin(angle)*dist) + 'px');
+                
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 800);
+            }
+        }
+
+        function showInfoPopup(item) {
+            isPaused = true;
+            hoverObj = null;
+            hoverTime = 0;
+            
+            let popup = document.getElementById('info-popup');
+            document.getElementById('popup-icon').className = `popup-icon fa-solid ${item.icon}`;
+            document.getElementById('popup-title').innerText = `${item.nameEn} (${item.nameTh})`;
+            document.getElementById('popup-desc').innerText = item.desc;
+            
+            popup.classList.add('active');
+            
+            setTimeout(() => {
+                popup.classList.remove('active');
+                
+                // Check win condition after popup
+                let remainingHW = objectsOnScreen.filter(o => o.item.type === 'hw' && !o.isRemoved).length;
+                if (remainingHW === 0) {
+                    levelComplete();
+                } else {
+                    isPaused = false;
+                }
+            }, 2000); // show for 2 seconds
+        }
+
+        function triggerGameOver(reason) {
+            isPlaying = false;
+            isPaused = true;
+            gameOverReason = reason;
+            
+            let reasonText = reason === 'timeout' ? '⏰ หมดเวลา!' : '❌ แตะสิ่งที่ไม่ใช่ Hardware!';
+            document.getElementById('go-reason').innerText = reasonText;
+            document.getElementById('go-level').innerText = currentLevelIndex + 1;
+            document.getElementById('go-score').innerText = score;
+            document.getElementById('go-time').innerText = totalTime;
+            
+            let summaryDiv = document.getElementById('go-summary');
+            if (reason === 'wrong_item' && wrongItem) {
+                summaryDiv.innerHTML = `
+                    <div class="wrong-item-box">
+                        <p class="mb-2 fw-bold text-danger">สิ่งที่คุณเผลอแตะคือ:</p>
+                        <i class="fa-solid ${wrongItem.icon} fa-4x text-gray-dark mb-2"></i>
+                        <div class="fw-bold" style="font-size:1.2rem;">${wrongItem.nameEn}</div>
+                        <div class="text-muted mb-2">${wrongItem.nameTh}</div>
+                        <p class="text-danger small m-0">${wrongItem.desc}</p>
+                        <p class="small text-muted mt-2 m-0" style="font-size:0.75rem;">(จัดอยู่ในประเภทซอฟต์แวร์/ข้อมูล ไม่ใช่อุปกรณ์ฮาร์ดแวร์)</p>
+                    </div>
+                `;
+                summaryDiv.style.display = 'block';
+            } else {
+                summaryDiv.style.display = 'none';
+            }
+            
+            setTimeout(() => showScreen('screen-game-over'), 800); // Delay slightly for shake animation
+        }
+
+        function levelComplete() {
+            isPlaying = false;
+            isPaused = true;
+            playSound('level-up');
+            
+            document.getElementById('complete-score').innerText = score;
+            document.getElementById('complete-time').innerText = timeLeft;
+            
+            showScreen('screen-level-complete');
+        }
+
+        function nextLevel() {
+            currentLevelIndex++;
+            if (currentLevelIndex >= levels.length) {
+                showVictory();
+            } else {
+                showLevelIntro();
+            }
+        }
+
+        function showVictory() {
+            playSound('win');
+            
+            document.getElementById('vic-score').innerText = score;
+            document.getElementById('vic-time').innerText = totalTime;
+            
+            let maxTime = levels.reduce((acc, lvl) => acc + lvl.time, 0);
+            let timeSaved = maxTime - totalTime;
+            let grade = 'C';
+            if (timeSaved >= 25) grade = 'S';
+            else if (timeSaved >= 15) grade = 'A';
+            else if (timeSaved >= 5) grade = 'B';
+            
+            document.getElementById('vic-grade').innerText = grade;
+            document.getElementById('vic-grade').className = `grade-${grade}`;
+            
+            // Build summary
+            let summaryHTML = '<h5 class="text-primary mb-3 text-left" style="text-align:left;"><i class="fa-solid fa-list-check"></i> อุปกรณ์ที่คุณเก็บได้:</h5>';
+            let uniqueHW = [...new Set(collectedItems.map(i => i.id))];
+            
+            uniqueHW.forEach(id => {
+                let item = hardwareList.find(h => h.id === id);
+                summaryHTML += `
+                <div class="hw-item-small">
+                    <i class="fa-solid ${item.icon} fa-2x text-primary" style="width: 40px; text-align:center;"></i>
+                    <div style="text-align:left;">
+                        <div class="fw-bold" style="font-size:0.9rem;">${item.nameEn} <span class="text-muted fw-normal">(${item.nameTh})</span></div>
+                        <div class="text-muted" style="font-size:0.8rem;">${item.desc}</div>
+                    </div>
+                </div>`;
+            });
+            document.getElementById('vic-summary').innerHTML = summaryHTML;
+            
+            showScreen('screen-victory');
+        }
+
+        function resetGame() {
+            currentLevelIndex = 0;
+            score = 0;
+            totalTime = 0;
+            collectedItems = [];
+            wrongItem = null;
+            showLevelIntro();
+        }
+
+        function returnToHome() {
+            currentLevelIndex = 0;
+            score = 0;
+            totalTime = 0;
+            collectedItems = [];
+            wrongItem = null;
+            showScreen('screen-start');
+        }
+
+        function togglePause() {
+            if (!isPlaying) return;
+            isPaused = !isPaused;
+            let icon = document.getElementById('pause-icon');
+            let pauseOverlay = document.getElementById('pause-overlay');
+            if (isPaused) {
+                icon.className = 'fa-solid fa-play';
+                pauseOverlay.style.display = 'flex';
+                document.getElementById('finger-cursor').style.display = 'none';
+            } else {
+                icon.className = 'fa-solid fa-pause';
+                pauseOverlay.style.display = 'none';
+                hoverObj = null;
+                hoverTime = 0;
+            }
+        }
+
+        function toggleMute() {
+            soundEnabled = !soundEnabled;
+            let icon = document.getElementById('mute-icon');
+            if (soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high';
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark';
+            }
+        }
+
+        // --- GAME LOOPS ---
+        // 1. Timer Loop (1s intervals)
+        setInterval(() => {
+            if (isPlaying && !isPaused) {
+                timeLeft--;
+                totalTime++;
+                updateHUD();
+                if (timeLeft <= 0) {
+                    triggerGameOver('timeout');
+                }
+            }
+        }, 1000);
+
+        // 2. Render & Collision Loop
+        let lastFrameTime = performance.now();
+        function gameLoop(now) {
+            let dt = now - lastFrameTime;
+            lastFrameTime = now;
+            
+            if (isPlaying && !isPaused && currentFingerPos) {
+                let hitRef = null;
+                
+                // Check collision based on rendered rects
+                for(let objRef of objectsOnScreen) {
+                    if (objRef.isRemoved) continue;
+                    let rect = objRef.element.getBoundingClientRect();
+                    let cx = rect.left + rect.width/2;
+                    let cy = rect.top + rect.height/2;
+                    
+                    let dist = Math.hypot(currentFingerPos.x - cx, currentFingerPos.y - cy);
+                    let radius = Math.max(rect.width, rect.height)/2;
+                    
+                    if (dist < radius + 15) { // 15px extra leniency for finger
+                        hitRef = objRef;
+                        break;
+                    }
+                }
+                
+                if (hitRef) {
+                    if (hoverObj === hitRef) {
+                        hoverTime += dt;
+                        if (hoverTime >= HOVER_THRESHOLD) {
+                            handleTouch(hitRef);
+                            hoverObj = null;
+                            hoverTime = 0;
+                        }
+                    } else {
+                        if (hoverObj) hoverObj.element.classList.remove('hovering');
+                        hoverObj = hitRef;
+                        hoverTime = 0;
+                        hitRef.element.classList.add('hovering');
+                    }
+                } else {
+                    if (hoverObj) hoverObj.element.classList.remove('hovering');
+                    hoverObj = null;
+                    hoverTime = 0;
+                }
+                
+                // Update finger ring visual
+                const fingerEl = document.getElementById('finger-cursor');
+                if (hoverObj) {
+                    let progress = Math.min(hoverTime / HOVER_THRESHOLD, 1);
+                    fingerEl.style.borderWidth = (4 + progress * 8) + 'px';
+                    fingerEl.style.borderColor = `rgba(0, 191, 255, ${0.5 + progress*0.5})`;
+                    fingerEl.style.transform = `translate(-50%, -50%) scale(${1 + progress*0.2})`;
+                } else {
+                    fingerEl.style.borderWidth = '4px';
+                    fingerEl.style.borderColor = 'var(--secondary)';
+                    fingerEl.style.transform = 'translate(-50%, -50%) scale(1)';
+                }
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
